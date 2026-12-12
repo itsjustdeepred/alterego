@@ -20,9 +20,13 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.cappellotto.const import DOMAIN
+from custom_components.cappellotto.const import (
+    DOMAIN,
+    UNAVAILABLE_AFTER,
+    WRITE_CONFIRM_DELAYS,
+)
 
-from .conftest import GLOBAL, STATION_ID, STATION_URL, TIMERS, mock_api
+from .conftest import GLOBAL, STATION_ID, STATION_URL, TIMERS, ZONES, mock_api
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -124,7 +128,29 @@ async def test_bad_credentials_start_reauth(
     assert [f["context"]["source"] for f in flows] == [SOURCE_REAUTH]
 
 
-async def test_entities_unavailable_when_zones_fail(
+async def test_short_outage_keeps_last_data(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A cloud hiccup must not flip every entity to unavailable."""
+    mock_api(aioclient_mock)
+    await _setup(hass, config_entry)
+    assert hass.states.get("climate.living").state == "heat"
+
+    mock_api(aioclient_mock, zones=TimeoutError())
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=31))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    state = hass.states.get("climate.living")
+    assert state.state == "heat"
+    assert state.attributes["preset_mode"] == "AUTO"
+    assert hass.states.get("sensor.living_temperature").state == "21.5"
+
+
+async def test_entities_unavailable_when_outage_lasts(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
@@ -132,14 +158,71 @@ async def test_entities_unavailable_when_zones_fail(
 ) -> None:
     mock_api(aioclient_mock)
     await _setup(hass, config_entry)
-    assert hass.states.get("climate.living").state == "heat"
 
     mock_api(aioclient_mock, zones=TimeoutError())
-    freezer.tick(timedelta(seconds=31))
+    freezer.tick(timedelta(seconds=UNAVAILABLE_AFTER + 1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("climate.living").state == STATE_UNAVAILABLE
     assert hass.states.get("sensor.living_temperature").state == STATE_UNAVAILABLE
+
+    # And they come back on their own.
+    mock_api(aioclient_mock)
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("climate.living").state == "heat"
+
+
+async def test_write_is_read_back_after_the_station_applied_it(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The cloud shows a new value seconds after accepting it, not at once."""
+    mock_api(aioclient_mock)
+    await _setup(hass, config_entry)
+
+    # The write is accepted, but the read right after it still has the old value.
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": "climate.living", "preset_mode": "COMFORT"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("climate.living").attributes["preset_mode"] == "AUTO"
+
+    applied = json.loads(json.dumps(ZONES))
+    applied[0]["params"]["forcing"] = "COMFORT"
+    mock_api(aioclient_mock, zones=applied)
+    freezer.tick(timedelta(seconds=WRITE_CONFIRM_DELAYS[0] + 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("climate.living").attributes["preset_mode"] == "COMFORT"
+
+
+async def test_rejected_write_is_reported(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """HTTP 200 is not enough: the station answers per parameter."""
+    mock_api(aioclient_mock)
+    await _setup(hass, config_entry)
+    aioclient_mock._mocks = [
+        m for m in aioclient_mock._mocks if not str(m.url).endswith("zones/1")
+    ]
+    aioclient_mock.post(f"{STATION_URL}/zones/1", json={"forcing": "KO,COMFORT"})
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "climate",
+            "set_preset_mode",
+            {"entity_id": "climate.living", "preset_mode": "COMFORT"},
+            blocking=True,
+        )
 
 
 async def test_optional_resource_failure_keeps_last_data(

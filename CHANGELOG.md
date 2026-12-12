@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-12
+
+Writes are confirmed faster and short cloud outages no longer disturb
+automations. No entity changes.
+
+### Fixed
+
+- **Entities flapped to unavailable on every cloud hiccup.** A single timeout
+  or 5xx on a poll marked every entity unavailable until the next poll, so
+  attributes such as `preset_mode` briefly disappeared and automations reading
+  them at that moment took the wrong branch. The last known data is now kept
+  for up to 5 minutes; entities turn unavailable only if the outage lasts longer.
+- **A write refused by the station was reported as successful.** The cloud
+  answers HTTP 200 with one result per parameter (`{"forcing": "OK,COMFORT"}`);
+  the result is now checked and a refused parameter raises an error.
+- **A new value took 30-60 s to show up.** The cloud accepts a write at once
+  but shows the new value only after the station has picked it up (6-14 s), so
+  the read done right after the write returned the old value and the next one
+  came with the regular poll. The resource is now read again 10 and 20 s after
+  a write.
+
+### Changed
+
+- Requests that time out, fail to connect or get a 5xx are sent again once
+  before giving up.
+
 ## [1.2.0] - 2026-09-25
 
 This release fixes several reliability bugs, brings the integration in line with
@@ -131,6 +157,7 @@ history are kept.
 
 - First release.
 
+[1.3.0]: https://github.com/itsjustdeepred/alterego/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/itsjustdeepred/alterego/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/itsjustdeepred/alterego/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/itsjustdeepred/alterego/compare/v1.1.0...v1.1.1

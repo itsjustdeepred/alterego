@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any
@@ -22,6 +23,10 @@ _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
 # Refresh the token this many seconds before it actually expires.
 _TOKEN_EXPIRY_MARGIN = 60
+# A request that times out, cannot connect or gets a 5xx is sent again after
+# each of these delays (seconds) before giving up. Writes set absolute values,
+# so repeating one is harmless.
+_RETRY_DELAYS: tuple[float, ...] = (1.0,)
 
 
 class AlteregoAPIError(Exception):
@@ -104,6 +109,20 @@ class AlteregoAPI:
     async def _send(
         self, method: str, endpoint: str, data: dict[str, Any] | None
     ) -> Any:
+        """Send one request, retrying transient failures."""
+        for delay in _RETRY_DELAYS:
+            try:
+                return await self._send_once(method, endpoint, data)
+            except AlteregoAuthenticationError:
+                raise
+            except AlteregoAPIError as err:
+                _LOGGER.debug("%s, retrying in %s s", err, delay)
+                await asyncio.sleep(delay)
+        return await self._send_once(method, endpoint, data)
+
+    async def _send_once(
+        self, method: str, endpoint: str, data: dict[str, Any] | None
+    ) -> Any:
         url = f"{API_BASE_URL}/{endpoint}" if endpoint else API_BASE_URL
         headers = {
             "Authorization": f"Bearer {self._access_token}",
@@ -122,6 +141,24 @@ class AlteregoAPI:
             raise AlteregoAPIError(f"{method} {url} failed: {err!r}") from err
 
     @staticmethod
+    def _check_write(data: dict[str, Any], result: Any) -> None:
+        """Raise if the cloud did not accept one of the written parameters.
+
+        A write answers with one entry per parameter, e.g.
+        ``{"forcing": "OK,COMFORT"}``. Anything else for a parameter we sent
+        means the station refused it.
+        """
+        if not isinstance(result, dict):
+            return
+        rejected = {
+            key: result[key]
+            for key in data
+            if isinstance(result.get(key), str) and not result[key].startswith("OK")
+        }
+        if rejected:
+            raise AlteregoAPIError(f"Write rejected by the station: {rejected}")
+
+    @staticmethod
     def _numeric_id(resource_id: str) -> str:
         """Write endpoints want "1" where read endpoints return "Z1"/"T1"/"D1"."""
         return resource_id.lstrip(
@@ -138,11 +175,19 @@ class AlteregoAPI:
 
     async def update_global(self, station_id: str, data: dict[str, Any]) -> Any:
         """Write station-wide parameters."""
-        return await self._request("POST", f"{station_id}/global", data)
+        result = await self._request("POST", f"{station_id}/global", data)
+        self._check_write(data, result)
+        return result
 
     async def update_item(
         self, station_id: str, resource: str, item_id: str, data: dict[str, Any]
     ) -> Any:
-        """Write parameters of a single zone, deum or timer."""
+        """Write one or more parameters of a single zone, deum or timer.
+
+        Several parameters can go in the same call, e.g. a forcing together
+        with a setpoint.
+        """
         endpoint = f"{station_id}/{resource}/{self._numeric_id(item_id)}"
-        return await self._request("POST", endpoint, data)
+        result = await self._request("POST", endpoint, data)
+        self._check_write(data, result)
+        return result

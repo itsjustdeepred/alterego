@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import copy
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -117,6 +119,13 @@ def mock_api(
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Allow loading custom_components in every test."""
     return
+
+
+@pytest.fixture(autouse=True)
+def no_retry_delay() -> Iterator[None]:
+    """Retry failed requests at once, so tests do not wait in real time."""
+    with patch("custom_components.cappellotto.api._RETRY_DELAYS", (0,)):
+        yield
 
 
 @pytest.fixture

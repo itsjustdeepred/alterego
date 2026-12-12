@@ -9,8 +9,9 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AlteregoAPI, AlteregoAPIError, AlteregoAuthenticationError
@@ -26,14 +27,17 @@ from .const import (
     TIMER_DAYS,
     TIMER_SLOT_UNUSED,
     TIMER_SLOTS_PER_DAY,
+    UNAVAILABLE_AFTER,
     UPDATE_INTERVALS,
+    WRITE_CONFIRM_DELAYS,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 type AlteregoConfigEntry = ConfigEntry[AlteregoDataUpdateCoordinator]
 
-# A failure on these makes the whole update fail (entities become unavailable).
+# A failure on these makes the whole update fail: the last known data is kept
+# for UNAVAILABLE_AFTER seconds, then the entities become unavailable.
 _REQUIRED_RESOURCES = (RESOURCE_ZONES, RESOURCE_GLOBAL)
 # A failure on these keeps the last known data and is retried on the next tick.
 _OPTIONAL_RESOURCES = (RESOURCE_DEUMS, RESOURCE_TIMERS)
@@ -55,6 +59,8 @@ class AlteregoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Registry id of the station device, set during setup.
         self.station_device_id = ""
         self._last_fetch: dict[str, float] = {}
+        self._last_success: float | None = None
+        self._confirm_timers: set[CALLBACK_TYPE] = set()
         super().__init__(
             hass,
             _LOGGER,
@@ -106,11 +112,19 @@ class AlteregoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except AlteregoAuthenticationError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except AlteregoAPIError as err:
+            if (
+                self.data
+                and self._last_success is not None
+                and time.monotonic() - self._last_success < UNAVAILABLE_AFTER
+            ):
+                _LOGGER.debug("Update failed, keeping the last known data: %s", err)
+                return self.data
             raise UpdateFailed(
                 f"Error communicating with the Alterego API: {err}"
             ) from err
 
         self._last_fetch.update(fetched)
+        self._last_success = time.monotonic()
         return data
 
     async def async_write(
@@ -135,6 +149,27 @@ class AlteregoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Without this the slower resources would show the old value for minutes.
         self._last_fetch.pop(resource, None)
         await self.async_request_refresh()
+        # The cloud often still returns the old value at this point.
+        for delay in WRITE_CONFIRM_DELAYS:
+            self._schedule_confirm(resource, delay)
+
+    def _schedule_confirm(self, resource: str, delay: float) -> None:
+        """Read a resource again some seconds after a write to it."""
+
+        async def _confirm(_now: Any) -> None:
+            self._confirm_timers.discard(cancel)
+            self._last_fetch.pop(resource, None)
+            await self.async_request_refresh()
+
+        cancel = async_call_later(self.hass, delay, _confirm)
+        self._confirm_timers.add(cancel)
+
+    async def async_shutdown(self) -> None:
+        """Cancel pending re-reads and stop polling."""
+        for cancel in self._confirm_timers:
+            cancel()
+        self._confirm_timers.clear()
+        await super().async_shutdown()
 
     @property
     def season(self) -> str:

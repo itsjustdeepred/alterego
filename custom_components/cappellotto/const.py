@@ -32,6 +32,14 @@ UPDATE_INTERVALS: Final[dict[str, int]] = {
     RESOURCE_TIMERS: 300,
 }
 
+# The cloud answers a write at once but shows the new value only after the
+# station has picked it up (measured: 6-14 s). The affected resource is read
+# again after each of these delays (seconds) instead of waiting for the poll.
+WRITE_CONFIRM_DELAYS: Final = (10, 20)
+# Short cloud hiccups (a timeout, a 5xx) keep the last known data for this many
+# seconds before the entities turn unavailable.
+UNAVAILABLE_AFTER: Final = 300
+
 FORCING_AUTO: Final = "AUTO"
 FORCING_OFF: Final = "OFF"
 FORCING_ECONOMY: Final = "ECONOMY"
