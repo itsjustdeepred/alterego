@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The manifest declares its categories (heating, ventilation), as asked by
+  the Home Assistant and HACS validation.
+- Bridge: no built-in address for the cloud any more. If `entry.s5a.eu` cannot
+  be resolved the bridge goes on without the cloud, unless
+  `UPSTREAM_FALLBACK_IP` is set.
+
 ## [1.4.0] - 2026-12-21
 
 Local mode: the integration can run without the Alterego cloud, through a local

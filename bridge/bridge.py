@@ -26,7 +26,8 @@ from aiohttp import web
 LISTEN_PORT = int(os.environ.get("LISTEN_PORT", "4007"))
 HTTP_PORT = int(os.environ.get("HTTP_PORT", "8099"))
 UPSTREAM_HOST = os.environ.get("UPSTREAM_HOST", "entry.s5a.eu")
-UPSTREAM_FALLBACK_IP = os.environ.get("UPSTREAM_FALLBACK_IP", "34.249.154.38")
+# indirizzo da usare se UPSTREAM_HOST non si risolve (vuoto = senza cloud finche' il DNS non risponde)
+UPSTREAM_FALLBACK_IP = os.environ.get("UPSTREAM_FALLBACK_IP", "")
 UPSTREAM_PORT = int(os.environ.get("UPSTREAM_PORT", "4007"))
 CLOUD = os.environ.get("CLOUD", "on") == "on"
 API_TOKEN = os.environ.get("API_TOKEN", "")
@@ -438,6 +439,8 @@ class Bridge:
                     try:
                         await asyncio.get_running_loop().getaddrinfo(host, UPSTREAM_PORT)
                     except socket.gaierror:
+                        if not UPSTREAM_FALLBACK_IP:
+                            raise
                         host = UPSTREAM_FALLBACK_IP
                     s.ureader, s.uwriter = await asyncio.wait_for(
                         asyncio.open_connection(host, UPSTREAM_PORT), 15)

@@ -1,6 +1,7 @@
 {
   "domain": "cappellotto",
   "name": "Alterego",
+  "categories": ["climate.thermostats_heating", "climate.fans_ventilation"],
   "codeowners": ["@itsjustdeepred"],
   "config_flow": true,
   "documentation": "https://github.com/itsjustdeepred/alterego",

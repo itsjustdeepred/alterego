@@ -65,7 +65,7 @@ Make `entry.s5a.eu` resolve to the bridge, for the station only. With AdGuard Ho
 ||entry.s5a.eu^$dnsrewrite=NOERROR;A;192.168.1.10,client='192.168.1.50'
 ```
 
-Limit the rewrite to the station whenever your DNS server allows it. If the bridge host resolves `entry.s5a.eu` to itself too, with the cloud on the bridge connects to itself. If you can only add a global override (dnsmasq `address=`, a Pi-hole local record, an Unbound host override), either run with `ALTEREGO_CLOUD=off`, or give the container a public resolver with `dns: [1.1.1.1]` in `docker-compose.yml`.
+Limit the rewrite to the station whenever your DNS server allows it. If the bridge host resolves `entry.s5a.eu` to itself too, with the cloud on the bridge connects to itself. If you can only add a global override (dnsmasq `address=`, a Pi-hole local record, an Unbound host override), either run with `ALTEREGO_CLOUD=off`, or give the container a public resolver with `dns: [1.1.1.1]` in `docker-compose.yml`. The `UPSTREAM_HOST` environment variable can also point the bridge at another name or address for the cloud.
 
 The station must use your DNS server. If it gets a public resolver from DHCP, change that, or redirect its port 53 to your resolver with a NAT rule.
 
