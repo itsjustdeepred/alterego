@@ -109,7 +109,7 @@ class AlteregoZoneSensor(AlteregoZoneEntity, SensorEntity):
         status = self.status
         return {
             "zone_id": self._item_id,
-            "zone_name": self.device_info["name"],
+            "zone_name": self.device_name,
             "zone_type": status.get("type"),
             "enabled": status.get("enabled"),
             "current_mode": status.get("current_mode"),

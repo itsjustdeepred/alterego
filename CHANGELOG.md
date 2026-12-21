@@ -4,6 +4,43 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-21
+
+Local mode: the integration can run without the Alterego cloud, through a local
+bridge that the station connects to instead. No entity changes.
+
+### Added
+
+- **Local bridge.** Choose "Local bridge" when adding the station, or enter the
+  bridge URL in the options of an existing station (leave it empty to go back
+  to the cloud). Entities and their ids stay the same, so automations and
+  dashboards keep working.
+- In local mode the bridge answers only after the station has confirmed a
+  write, so the delayed re-reads used with the cloud are skipped.
+- The bridge can ask for a username and password (HTTP Basic): they are set
+  with the URL and asked again through re-authentication if they stop working.
+- In local mode every resource is read at each poll, since the bridge answers
+  from its own copy of the station memory.
+- The bridge itself, in the `bridge` folder: a Docker container that takes the
+  place of the cloud on the LAN, with the protocol notes and how to redirect
+  the station to it (DNS rewrite or NAT) and block it from the internet.
+
+### Fixed
+
+- Deprecation warnings on Home Assistant 2026.12: climate temperatures use the
+  `native_*` names where available and `DeviceInfo` is no longer indexed.
+- Changing the target temperature of a zone in AUTO during an economy phase
+  wrote the comfort setpoint, so the thermostat card went back to the old
+  value. It now writes the setpoint of the phase in progress, the one shown.
+- `climate.set_temperature` with `hvac_mode` now applies the mode too, in the
+  same request as the setpoint (switching a zone on from OFF goes to AUTO).
+- In local mode a change is read back at once: two quick changes, such as two
+  clicks on a thermostat card, no longer show the first value for up to 10 s.
+- Tests failed in CI since `habluetooth` 10.0 (installed through Home Assistant's
+  bluetooth packages, and patched by the test plugin): it is now pinned to the
+  version Home Assistant uses, with the test plugin updated to Home Assistant
+  2026.10.
+
 ## [1.3.0] - 2026-12-12
 
 Writes are confirmed faster and short cloud outages no longer disturb

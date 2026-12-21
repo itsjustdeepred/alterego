@@ -20,8 +20,12 @@ from .coordinator import AlteregoDataUpdateCoordinator
 
 _MISSING_VALUES = (None, "", "N/A", "N/C")
 
-# HA 2026.8 replaced `via_device` (an identifier) with `via_device_id` (a registry id).
-_HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__optional_keys__
+# HA 2026.8 replaced `via_device` (an identifier) with `via_device_id` (a registry
+# id); later DeviceInfo became a dataclass, so the field is looked up both ways.
+_HAS_VIA_DEVICE_ID = "via_device_id" in (
+    getattr(DeviceInfo, "__dataclass_fields__", None)
+    or getattr(DeviceInfo, "__optional_keys__", ())
+)
 
 
 def to_float(value: Any) -> float | None:
@@ -81,16 +85,19 @@ class AlteregoItemEntity(AlteregoEntity):
         super().__init__(coordinator)
         self._item_id: str = item["id"]
         self._attr_unique_id = f"{self._station_id}_{self._item_id}_{key}"
+        self.device_name = self._device_name(item)
+        via: dict[str, Any] = (
+            {"via_device_id": coordinator.station_device_id}
+            if _HAS_VIA_DEVICE_ID
+            else {"via_device": (DOMAIN, self._station_id)}
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{self._station_id}_{self._item_id}")},
-            name=self._device_name(item),
+            name=self.device_name,
             manufacturer=MANUFACTURER,
             model=self._model,
+            **via,
         )
-        if _HAS_VIA_DEVICE_ID:
-            self._attr_device_info["via_device_id"] = coordinator.station_device_id
-        else:
-            self._attr_device_info["via_device"] = (DOMAIN, self._station_id)
 
     def _device_name(self, item: dict[str, Any]) -> str:
         description = (item.get("status", {}).get("description") or "").strip()

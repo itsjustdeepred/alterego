@@ -70,6 +70,10 @@ class AlteregoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     def _is_due(self, resource: str) -> bool:
+        if self.api.is_local:
+            # The bridge answers from its copy of the station memory: reading
+            # everything at every tick costs nothing.
+            return True
         last = self._last_fetch.get(resource)
         return last is None or time.monotonic() - last >= UPDATE_INTERVALS[resource]
 
@@ -148,6 +152,13 @@ class AlteregoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Without this the slower resources would show the old value for minutes.
         self._last_fetch.pop(resource, None)
+        if self.api.is_local:
+            # The bridge answers only after the station has confirmed the write,
+            # from its own copy: read it at once. A debounced refresh would wait
+            # out its cooldown, so a second change within 10 s (two clicks on a
+            # thermostat card) would show the first value meanwhile.
+            await self.async_refresh()
+            return
         await self.async_request_refresh()
         # The cloud often still returns the old value at this point.
         for delay in WRITE_CONFIRM_DELAYS:

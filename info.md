@@ -38,6 +38,8 @@ Go to **Settings → Devices & Services → Add Integration**, search for **Alte
 
 Entity names are available in English and Italian. If your password changes, Home Assistant asks you to re-authenticate.
 
+**Local mode** — without the cloud, through the local bridge in the repository's `bridge` folder: choose "Local bridge (no cloud)" when adding the integration, or enter the bridge URL in the options.
+
 ## Update intervals
 
 - Zones: every 30 s

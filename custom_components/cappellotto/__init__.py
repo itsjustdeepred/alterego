@@ -8,7 +8,15 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import AlteregoAPI
-from .const import CONF_STATION_ID, CONF_STATION_NAME, DOMAIN, MANUFACTURER
+from .const import (
+    CONF_LOCAL_PASSWORD,
+    CONF_LOCAL_URL,
+    CONF_LOCAL_USERNAME,
+    CONF_STATION_ID,
+    CONF_STATION_NAME,
+    DOMAIN,
+    MANUFACTURER,
+)
 from .coordinator import AlteregoConfigEntry, AlteregoDataUpdateCoordinator
 
 PLATFORMS = [
@@ -22,11 +30,16 @@ PLATFORMS = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: AlteregoConfigEntry) -> bool:
     """Set up an Alterego station from a config entry."""
-    api = AlteregoAPI(
-        async_get_clientsession(hass),
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
-    )
+    session = async_get_clientsession(hass)
+    if local_url := entry.data.get(CONF_LOCAL_URL):
+        api = AlteregoAPI(
+            session,
+            entry.data.get(CONF_LOCAL_USERNAME) or "",
+            entry.data.get(CONF_LOCAL_PASSWORD) or "",
+            local_url,
+        )
+    else:
+        api = AlteregoAPI(session, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
     coordinator = AlteregoDataUpdateCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

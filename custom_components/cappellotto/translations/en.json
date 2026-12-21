@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "Connect to Alterego",
+        "description": "Choose how Home Assistant reaches your Alterego station.",
+        "menu_options": {
+          "cloud": "Alterego cloud (account)",
+          "local": "Local bridge (no cloud)"
+        }
+      },
+      "cloud": {
         "title": "Alterego authentication",
         "description": "Enter your Alterego credentials to access the temperature/VMC control system.",
         "data": {
@@ -11,6 +19,18 @@
         "data_description": {
           "username": "The email address of your Alterego account",
           "password": "The password of your Alterego account"
+        }
+      },
+      "local": {
+        "title": "Local bridge",
+        "description": "Address of the local Alterego bridge that the station connects to instead of the cloud. Enter the username and password only if the bridge asks for them.",
+        "data": {
+          "local_url": "Bridge URL",
+          "local_username": "Bridge username",
+          "local_password": "Bridge password"
+        },
+        "data_description": {
+          "local_url": "For example http://192.168.1.10:8099"
         }
       },
       "station": {
@@ -59,32 +79,56 @@
         "data_description": {
           "station_name": "Leave empty to use the station ID as name."
         }
+      },
+      "reauth_local": {
+        "title": "Bridge credentials",
+        "description": "The bridge at {url} no longer accepts the stored credentials. Enter them again.",
+        "data": {
+          "local_username": "Bridge username",
+          "local_password": "Bridge password"
+        }
       }
     },
     "error": {
       "cannot_connect": "Unable to connect to the Alterego API. Check your internet connection.",
       "invalid_auth": "Invalid credentials. Check your email and password.",
       "invalid_station": "Invalid station ID or station not accessible with this account.",
-      "unknown": "An unexpected error occurred."
+      "unknown": "An unexpected error occurred.",
+      "cannot_connect_local": "Unable to reach the local bridge, or it has no station connected.",
+      "local_required": "This station was set up without a cloud account: a bridge URL is required.",
+      "invalid_auth_local": "The bridge rejected the username or password."
     },
     "abort": {
       "already_configured": "This station is already configured.",
       "reauth_successful": "Re-authentication completed successfully.",
-      "reconfigure_successful": "Reconfiguration completed successfully."
+      "reconfigure_successful": "Reconfiguration completed successfully.",
+      "reconfigure_local": "This station uses a local bridge: change its address and credentials from the integration options."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Alterego options",
-        "description": "Change the station name shown in Home Assistant.\n\nStation ID: {station_id}",
+        "description": "Change the station name shown in Home Assistant, and choose cloud or local bridge.\n\nStation ID: {station_id}",
         "data": {
-          "station_name": "Station name"
+          "station_name": "Station name",
+          "local_url": "Local bridge URL",
+          "local_username": "Bridge username",
+          "local_password": "Bridge password"
         },
         "data_description": {
-          "station_name": "Leave empty to use the station ID as name."
+          "station_name": "Leave empty to use the station ID as name.",
+          "local_url": "Leave empty to use the Alterego cloud. When set, the integration talks only to the bridge (local only).",
+          "local_password": "Leave empty to keep the current password."
         }
       }
+    },
+    "error": {
+      "cannot_connect_local": "Unable to reach the local bridge, or it has no station connected.",
+      "invalid_station": "Invalid station ID or station not accessible with this account.",
+      "local_required": "This station was set up without a cloud account: a bridge URL is required.",
+      "unknown": "An unexpected error occurred.",
+      "invalid_auth_local": "The bridge rejected the username or password."
     }
   },
   "entity": {

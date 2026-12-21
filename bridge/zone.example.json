@@ -1,0 +1,20 @@
+{
+  "stazione": {"id": "DOT_XXXXXXXX", "descrizione": "Alterego"},
+  "1": "Soggiorno",
+  "2": "Camera",
+  "3": "Bagno",
+  "orologi": {"1": "Giorno", "2": "Notte"},
+  "deum": {
+    "1": {
+      "nome": "Deumidificatore",
+      "visibile": true,
+      "velocita": {"vent_speed_low": "30", "vent_speed_medium": "50", "vent_speed_high": "80"}
+    }
+  },
+  "globali": {
+    "global_zset_min_winter": "10.0",
+    "global_zset_max_winter": "30.0",
+    "global_zset_min_summer": "15.0",
+    "global_zset_max_summer": "30.0"
+  }
+}

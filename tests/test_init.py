@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import copy
 import json
 
 from freezegun.api import FrozenDateTimeFactory
@@ -27,6 +28,8 @@ from custom_components.cappellotto.const import (
 )
 
 from .conftest import GLOBAL, STATION_ID, STATION_URL, TIMERS, ZONES, mock_api
+
+LOCAL_URL = "http://10.0.0.5:8099"
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -344,6 +347,121 @@ async def test_climate_actions(
         blocking=True,
     )
     assert zone_posts() == [{"setpoint_comfort_winter": 22.5}, {"forcing": "OFF"}]
+
+
+def _zone_posts(aioclient_mock: AiohttpClientMocker) -> list:
+    return [
+        c[2]
+        for c in aioclient_mock.mock_calls
+        if c[0] == "POST" and "zones/1" in str(c[1])
+    ]
+
+
+@pytest.mark.parametrize(
+    ("forcing", "current_mode", "expected"),
+    [
+        # AUTO in an economy phase: the target shown is the economy setpoint.
+        ("AUTO", "ECONOMY", "setpoint_economy_winter"),
+        ("AUTO", "COMFORT", "setpoint_comfort_winter"),
+        # A forcing wins over the clock phase.
+        ("COMFORT", "ECONOMY", "setpoint_comfort_winter"),
+        ("ECONOMY", "COMFORT", "setpoint_economy_winter"),
+        # Nothing is active when off: comfort, as before.
+        ("OFF", "FORCED OFF", "setpoint_comfort_winter"),
+    ],
+)
+async def test_set_temperature_writes_setpoint_shown(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    forcing: str,
+    current_mode: str,
+    expected: str,
+) -> None:
+    zones = copy.deepcopy(ZONES)
+    zones[0]["params"]["forcing"] = forcing
+    zones[0]["status"]["current_mode"] = current_mode
+    mock_api(aioclient_mock, zones=zones)
+    await _setup(hass, config_entry)
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.living", "temperature": 19.0},
+        blocking=True,
+    )
+    assert _zone_posts(aioclient_mock) == [{expected: 19.0}]
+
+
+async def test_set_temperature_with_hvac_mode(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    zones = copy.deepcopy(ZONES)
+    zones[0]["params"]["forcing"] = "OFF"
+    mock_api(aioclient_mock, zones=zones)
+    await _setup(hass, config_entry)
+
+    # Switching on with a temperature: one request with both.
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.living", "temperature": 20.0, "hvac_mode": "heat"},
+        blocking=True,
+    )
+    # Already off: only the setpoint.
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.living", "temperature": 20.5, "hvac_mode": "off"},
+        blocking=True,
+    )
+    assert _zone_posts(aioclient_mock) == [
+        {"forcing": "AUTO", "setpoint_comfort_winter": 20.0},
+        {"setpoint_comfort_winter": 20.5},
+    ]
+
+
+async def test_local_write_is_read_back_at_once(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=STATION_ID,
+        title="Home",
+        data={
+            "username": "",
+            "password": "",
+            "station_id": STATION_ID,
+            "station_name": "Home",
+            "local_url": LOCAL_URL,
+            "local_username": "casa",
+            "local_password": "pw",
+        },
+    )
+    mock_api(aioclient_mock, base=f"{LOCAL_URL}/api/v1/stations")
+    await _setup(hass, entry)
+
+    def zone_reads() -> int:
+        return sum(
+            1
+            for c in aioclient_mock.mock_calls
+            if c[0] == "GET" and str(c[1]).endswith("/zones")
+        )
+
+    # Two quick changes, as two clicks on a thermostat card: each one is read
+    # back right away, not after the refresh cooldown.
+    before = zone_reads()
+    for temperature in (21.5, 22.0):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": "climate.living", "temperature": temperature},
+            blocking=True,
+        )
+    assert zone_reads() == before + 2
 
 
 async def test_write_error_is_reported(

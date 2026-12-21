@@ -1,8 +1,9 @@
-"""Client for the Alterego cloud API."""
+"""Client for the Alterego cloud API, or for a local bridge that speaks the same API."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import time
 from typing import Any
@@ -45,15 +46,33 @@ class AlteregoAPI:
         session: aiohttp.ClientSession,
         username: str,
         password: str,
+        local_url: str | None = None,
     ) -> None:
+        """Cloud account, or with ``local_url`` the credentials of a local bridge."""
         self._session = session
         self._username = username
         self._password = password
+        # A local bridge answers the same endpoints as the cloud, with HTTP
+        # Basic credentials (or none) instead of OAuth.
+        self._local_url = local_url.rstrip("/") if local_url else None
+        self._base_url = (
+            f"{self._local_url}/api/v1/stations" if self._local_url else API_BASE_URL
+        )
         self._access_token: str | None = None
         self._token_expires_at: float = 0.0
 
+    @property
+    def is_local(self) -> bool:
+        """True when talking to a local bridge instead of the cloud."""
+        return self._local_url is not None
+
     async def authenticate(self) -> None:
         """Obtain a new access token with the password grant."""
+        if self.is_local:
+            # Nothing to obtain: the credentials go with every request.
+            self._access_token = "local"
+            self._token_expires_at = float("inf")
+            return
         auth_data = {
             "grant_type": "password",
             "client_id": CLIENT_ID,
@@ -123,18 +142,23 @@ class AlteregoAPI:
     async def _send_once(
         self, method: str, endpoint: str, data: dict[str, Any] | None
     ) -> Any:
-        url = f"{API_BASE_URL}/{endpoint}" if endpoint else API_BASE_URL
-        headers = {
-            "Authorization": f"Bearer {self._access_token}",
-            "Accept": "application/json",
-            "User-Agent": USER_AGENT,
-        }
+        url = f"{self._base_url}/{endpoint}" if endpoint else self._base_url
+        headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+        if not self.is_local:
+            headers["Authorization"] = f"Bearer {self._access_token}"
+        elif self._username or self._password:
+            credentials = f"{self._username}:{self._password}".encode()
+            headers["Authorization"] = f"Basic {base64.b64encode(credentials).decode()}"
         try:
             async with self._session.request(
                 method, url, headers=headers, json=data, timeout=_TIMEOUT
             ) as response:
                 if response.status == 401:
-                    raise AlteregoAuthenticationError("Access token rejected")
+                    raise AlteregoAuthenticationError(
+                        "Bridge credentials rejected"
+                        if self.is_local
+                        else "Access token rejected"
+                    )
                 response.raise_for_status()
                 return await response.json()
         except (aiohttp.ClientError, TimeoutError) as err:

@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "Collegamento ad Alterego",
+        "description": "Scegli come Home Assistant raggiunge la centralina Alterego.",
+        "menu_options": {
+          "cloud": "Cloud Alterego (account)",
+          "local": "Bridge locale (senza cloud)"
+        }
+      },
+      "cloud": {
         "title": "Autenticazione Alterego",
         "description": "Inserisci le tue credenziali Alterego per accedere al sistema di controllo temperatura/VMC.",
         "data": {
@@ -11,6 +19,18 @@
         "data_description": {
           "username": "L'indirizzo email del tuo account Alterego",
           "password": "La password del tuo account Alterego"
+        }
+      },
+      "local": {
+        "title": "Bridge locale",
+        "description": "Indirizzo del bridge Alterego locale a cui si collega la centralina al posto del cloud. Utente e password servono solo se il bridge li chiede.",
+        "data": {
+          "local_url": "URL del bridge",
+          "local_username": "Utente del bridge",
+          "local_password": "Password del bridge"
+        },
+        "data_description": {
+          "local_url": "Per esempio http://192.168.1.10:8099"
         }
       },
       "station": {
@@ -59,32 +79,56 @@
         "data_description": {
           "station_name": "Lascia vuoto per usare l'ID stazione come nome."
         }
+      },
+      "reauth_local": {
+        "title": "Credenziali del bridge",
+        "description": "Il bridge su {url} non accetta più le credenziali salvate. Inseriscile di nuovo.",
+        "data": {
+          "local_username": "Utente del bridge",
+          "local_password": "Password del bridge"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossibile connettersi all'API Alterego. Verifica la connessione internet.",
       "invalid_auth": "Credenziali non valide. Controlla email e password.",
       "invalid_station": "ID stazione non valido o non accessibile con questo account.",
-      "unknown": "Si è verificato un errore imprevisto."
+      "unknown": "Si è verificato un errore imprevisto.",
+      "cannot_connect_local": "Bridge locale non raggiungibile, oppure nessuna centralina collegata.",
+      "local_required": "Questa centralina è stata configurata senza account cloud: serve l'URL del bridge.",
+      "invalid_auth_local": "Il bridge ha rifiutato utente o password."
     },
     "abort": {
       "already_configured": "Questa stazione è già configurata.",
       "reauth_successful": "Nuova autenticazione completata con successo.",
-      "reconfigure_successful": "Riconfigurazione completata con successo."
+      "reconfigure_successful": "Riconfigurazione completata con successo.",
+      "reconfigure_local": "Questa centralina usa un bridge locale: indirizzo e credenziali si cambiano dalle opzioni dell'integrazione."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Opzioni Alterego",
-        "description": "Modifica il nome della stazione mostrato in Home Assistant.\n\nID stazione: {station_id}",
+        "description": "Cambia il nome della centralina in Home Assistant e scegli tra cloud e bridge locale.\n\nID centralina: {station_id}",
         "data": {
-          "station_name": "Nome stazione"
+          "station_name": "Nome stazione",
+          "local_url": "URL del bridge locale",
+          "local_username": "Utente del bridge",
+          "local_password": "Password del bridge"
         },
         "data_description": {
-          "station_name": "Lascia vuoto per usare l'ID stazione come nome."
+          "station_name": "Lascia vuoto per usare l'ID stazione come nome.",
+          "local_url": "Lascia vuoto per usare il cloud Alterego. Se compilato, l'integrazione parla solo con il bridge (solo locale).",
+          "local_password": "Lascia vuoto per tenere la password attuale."
         }
       }
+    },
+    "error": {
+      "cannot_connect_local": "Bridge locale non raggiungibile, oppure nessuna centralina collegata.",
+      "invalid_station": "ID stazione non valido o non accessibile con questo account.",
+      "local_required": "Questa centralina è stata configurata senza account cloud: serve l'URL del bridge.",
+      "unknown": "Si è verificato un errore imprevisto.",
+      "invalid_auth_local": "Il bridge ha rifiutato utente o password."
     }
   },
   "entity": {

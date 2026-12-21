@@ -35,6 +35,11 @@ Thumbs.db
 test_*.py
 *_test.py
 !tests/test_*.py
+!bridge/test_bridge.py
+
+# Local bridge: runtime data and secrets
+bridge/data/
+bridge/.env
 
 # Documentation/analysis (optional - keep if needed)
 # ANALISI_MODIFICHE_API.md

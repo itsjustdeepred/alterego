@@ -91,6 +91,7 @@ def mock_api(
     timers: Any = TIMERS,
     stations: Any = ({"statid": STATION_ID},),
     auth_status: int = 200,
+    base: str = API_BASE_URL,
 ) -> None:
     """Register responses for every endpoint; pass an Exception to fail one."""
     aioclient_mock.clear_requests()
@@ -106,13 +107,14 @@ def mock_api(
         else:
             aioclient_mock.get(url, json=copy.deepcopy(payload))
 
-    register(API_BASE_URL, list(stations))
-    register(f"{STATION_URL}/zones", zones)
-    register(f"{STATION_URL}/global", global_)
-    register(f"{STATION_URL}/deums", deums)
-    register(f"{STATION_URL}/timers", timers)
+    station_url = f"{base}/{STATION_ID}"
+    register(base, list(stations))
+    register(f"{station_url}/zones", zones)
+    register(f"{station_url}/global", global_)
+    register(f"{station_url}/deums", deums)
+    register(f"{station_url}/timers", timers)
     for resource in ("zones/1", "deums/1", "timers/1", "global"):
-        aioclient_mock.post(f"{STATION_URL}/{resource}", json={"result": "ok"})
+        aioclient_mock.post(f"{station_url}/{resource}", json={"result": "ok"})
 
 
 @pytest.fixture(autouse=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACMode,
@@ -25,6 +26,10 @@ from .entity import AlteregoZoneEntity, to_float
 
 PARALLEL_UPDATES = 1
 
+# Newer Home Assistant renamed the temperature members of ClimateEntity to
+# native_*; the old names still work there but log a deprecation warning.
+_NATIVE = hasattr(ClimateEntity, "native_target_temperature")
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -41,7 +46,10 @@ class AlteregoClimate(AlteregoZoneEntity, ClimateEntity):
     """A zone: target temperature, forcing presets and heat/cool/off."""
 
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
@@ -59,14 +67,19 @@ class AlteregoClimate(AlteregoZoneEntity, ClimateEntity):
     def _is_summer(self) -> bool:
         return self.coordinator.season == SEASON_SUMMER
 
-    @property
-    def current_temperature(self) -> float | None:
+    def _current_temperature(self) -> float | None:
         return to_float(self.status.get("temperature"))
 
-    @property
-    def target_temperature(self) -> float | None:
+    def _target_temperature(self) -> float | None:
         # The API reports 0.0 when the zone has no active setpoint.
         return to_float(self.status.get("current_setpoint")) or None
+
+    if _NATIVE:
+        native_current_temperature = property(_current_temperature)
+        native_target_temperature = property(_target_temperature)
+    else:
+        current_temperature = property(_current_temperature)
+        target_temperature = property(_target_temperature)
 
     @property
     def hvac_modes(self) -> list[HVACMode]:
@@ -99,14 +112,40 @@ class AlteregoClimate(AlteregoZoneEntity, ClimateEntity):
     def max_temp(self) -> float:
         return self._season_limit("max", 30.0)
 
+    def _setpoint_key(self, preset: str) -> str:
+        """Parameter of the setpoint shown as target under the given forcing."""
+        if preset == FORCING_ECONOMY:
+            level = "economy"
+        elif preset == FORCING_COMFORT:
+            level = "comfort"
+        elif (
+            preset == FORCING_AUTO
+            and str(self.status.get("current_mode", "")).upper() == FORCING_ECONOMY
+        ):
+            # AUTO follows the clock: an economy phase is in progress.
+            level = "economy"
+        else:
+            # A comfort phase, or OFF where no setpoint is active.
+            level = "comfort"
+        season = "summer" if self._is_summer else "winter"
+        return f"setpoint_{level}_{season}"
+
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)
-        if temperature is None:
-            return
-        # In AUTO/OFF the comfort setpoint is the one that matters.
-        level = "economy" if self.preset_mode == FORCING_ECONOMY else "comfort"
-        season = "summer" if self._is_summer else "winter"
-        await self._async_write({f"setpoint_{level}_{season}": temperature})
+        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
+        # Same rules as async_set_hvac_mode, in the same request as the setpoint.
+        preset = self.preset_mode
+        if hvac_mode == HVACMode.OFF:
+            preset = FORCING_OFF
+        elif hvac_mode is not None and preset == FORCING_OFF:
+            preset = FORCING_AUTO
+        data: dict[str, Any] = {}
+        if preset != self.preset_mode:
+            data["forcing"] = preset
+        if temperature is not None:
+            data[self._setpoint_key(preset)] = temperature
+        if data:
+            await self._async_write(data)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:

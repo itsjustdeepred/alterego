@@ -16,7 +16,7 @@
 
 > **⚠️ Disclaimer**: This integration is **not official** and is **not affiliated with or endorsed by** Alterego or its manufacturers. This is an independent, community-developed integration.
 
-Home Assistant integration for Alterego climate control systems (radiant floor, fan coil, VMC/dehumidifiers). Supports monitoring and full control of zones, timers, and dehumidifiers via the Alterego cloud API.
+Home Assistant integration for Alterego climate control systems (radiant floor, fan coil, VMC/dehumidifiers). Supports monitoring and full control of zones, timers, and dehumidifiers via the Alterego cloud API, or entirely on your own network through the [local bridge](bridge/README.md) included in this repository.
 
 ## Features
 
@@ -31,6 +31,7 @@ Home Assistant integration for Alterego climate control systems (radiant floor, 
 - **Season Select**: Switch the whole system between SUMMER and WINTER from Home Assistant
 - **Efficient Polling**: Zones every 30 s, dehumidifiers every 60 s, global status and timers every 5 min — changes made from Home Assistant are re-read immediately
 - **Re-authentication**: If your password changes, Home Assistant asks for the new credentials instead of failing silently
+- **Local Mode**: With the [local bridge](bridge/README.md) the station talks to a container on your LAN instead of the cloud, and the integration talks to the bridge
 - **Localized**: Entity names and messages in English and Italian
 
 ## Installation
@@ -61,6 +62,17 @@ Home Assistant integration for Alterego climate control systems (radiant floor, 
 | Station Name | No | Optional custom display name (defaults to station ID) |
 
 To rename the station, click **Configure** on the integration page. To change credentials, use **Reconfigure** from the integration's menu (⋮).
+
+### Local bridge
+
+Choose **Local bridge (no cloud)** when adding the integration, or enter the bridge URL in **Configure** for a station that already uses the cloud: entities and automations stay as they are. Leave the URL empty to go back to the cloud.
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| Bridge URL | Yes | For example `http://192.168.1.10:8099` |
+| Bridge username / password | If the bridge asks for them | The login set in the bridge's `.env` |
+
+In local mode every resource is read at each poll (30 s), since the bridge answers from its own copy of the station memory. How to install the bridge and redirect the station to it is explained in [bridge/README.md](bridge/README.md).
 
 ## Entities
 
@@ -110,7 +122,7 @@ Timer slot start time for each active slot (e.g. *Monday slot 1 time*) per day o
 
 **Entities not appearing** — if the API is unreachable at startup the integration retries automatically; check HA logs for API errors.
 
-**Entities unavailable** — the Alterego cloud API did not answer; they recover on the next successful poll.
+**Entities unavailable** — the Alterego cloud API (or the local bridge) did not answer; they recover on the next successful poll.
 
 **Authentication errors** — verify email and password; ensure your Alterego account has an active station.
 
@@ -119,7 +131,7 @@ Timer slot start time for each active slot (e.g. *Monday slot 1 time*) per day o
 ## Requirements
 
 - Home Assistant 2024.12.0 or later
-- Alterego account with at least one active station
+- Alterego account with at least one active station, or the local bridge
 
 ## Changelog
 

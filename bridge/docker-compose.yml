@@ -1,0 +1,29 @@
+# Local bridge for the Alterego / REG station. See README.md.
+#
+# Settings go in a .env file next to this one:
+#   ALTEREGO_WEB_USER, ALTEREGO_WEB_PASSWORD  login for the page and the API (required)
+#   ALTEREGO_API_TOKEN                        optional Bearer token for scripts
+#   ALTEREGO_CLOUD                            on = relay to the vendor cloud as well, off = local only
+services:
+  alterego-bridge:
+    build: .
+    image: alterego-bridge:local
+    container_name: alterego-bridge
+    restart: unless-stopped
+    user: "1000:1000"   # must own ./data on the host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "4007:4007"   # the station connects here
+      - "8099:8099"   # page and API, used by Home Assistant: keep it on the LAN
+    environment:
+      TZ: Europe/Rome   # the station clock is set from this time zone
+      CLOUD: ${ALTEREGO_CLOUD:-on}
+      WEB_USER: ${ALTEREGO_WEB_USER:?set ALTEREGO_WEB_USER in .env}
+      WEB_PASSWORD: ${ALTEREGO_WEB_PASSWORD:?set ALTEREGO_WEB_PASSWORD in .env}
+      API_TOKEN: ${ALTEREGO_API_TOKEN:-}
+    volumes:
+      - ./data:/data
+      - ./web:/app/web:ro   # a folder, not single files: page changes apply without a restart

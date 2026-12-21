@@ -18,7 +18,15 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import voluptuous as vol
 
 from .api import AlteregoAPI, AlteregoAPIError, AlteregoAuthenticationError
-from .const import CONF_STATION_ID, CONF_STATION_NAME, DOMAIN, RESOURCE_ZONES
+from .const import (
+    CONF_LOCAL_PASSWORD,
+    CONF_LOCAL_URL,
+    CONF_LOCAL_USERNAME,
+    CONF_STATION_ID,
+    CONF_STATION_NAME,
+    DOMAIN,
+    RESOURCE_ZONES,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,6 +36,50 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Required(CONF_PASSWORD): str,
     }
 )
+
+
+async def _async_check_local(
+    hass, url: str, username: str, password: str
+) -> tuple[list[str], dict[str, str]]:
+    """Stations a local bridge exposes, or the error to show."""
+    api = AlteregoAPI(async_get_clientsession(hass), username, password, url)
+    try:
+        stations = await api.get_stations()
+    except AlteregoAuthenticationError:
+        return [], {"base": "invalid_auth_local"}
+    except AlteregoAPIError as err:
+        _LOGGER.debug("Bridge %s not reachable: %s", url, err)
+        return [], {"base": "cannot_connect_local"}
+    except Exception:
+        _LOGGER.exception("Unexpected error while contacting the bridge")
+        return [], {"base": "unknown"}
+    ids = [s["statid"] for s in stations if isinstance(s, dict) and s.get("statid")]
+    return ids, ({} if ids else {"base": "cannot_connect_local"})
+
+
+LOCAL_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_LOCAL_URL): str,
+        vol.Optional(CONF_LOCAL_USERNAME): str,
+        vol.Optional(CONF_LOCAL_PASSWORD): str,
+    }
+)
+
+
+def _local_input(user_input: Mapping[str, Any]) -> tuple[str, str, str]:
+    """Bridge URL, username and password as typed in a form."""
+    return (
+        _normalize_url(user_input.get(CONF_LOCAL_URL) or ""),
+        (user_input.get(CONF_LOCAL_USERNAME) or "").strip(),
+        user_input.get(CONF_LOCAL_PASSWORD) or "",
+    )
+
+
+def _normalize_url(url: str) -> str:
+    url = url.strip().rstrip("/")
+    if url and "://" not in url:
+        url = f"http://{url}"
+    return url
 
 
 def _station_name(user_input: Mapping[str, Any], station_id: str) -> str | None:
@@ -46,6 +98,9 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
         self._password = ""
         self._station_id = ""
         self._stations: list[str] = []
+        self._local_url = ""
+        self._local_username = ""
+        self._local_password = ""
 
     async def _async_check(
         self, username: str, password: str, station_id: str | None = None
@@ -73,6 +128,40 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Cloud account or local bridge."""
+        return self.async_show_menu(step_id="user", menu_options=["cloud", "local"])
+
+    async def async_step_local(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the URL of a local bridge and its credentials."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            url, username, password = _local_input(user_input)
+            stations, errors = await _async_check_local(
+                self.hass, url, username, password
+            )
+            if not errors:
+                self._local_url = url
+                self._local_username = username
+                self._local_password = password
+                return await self._async_select_station(stations[0])
+
+        return self.async_show_form(
+            step_id="local",
+            data_schema=self.add_suggested_values_to_schema(
+                LOCAL_SCHEMA,
+                {
+                    CONF_LOCAL_URL: (user_input or {}).get(CONF_LOCAL_URL, "http://"),
+                    CONF_LOCAL_USERNAME: (user_input or {}).get(CONF_LOCAL_USERNAME),
+                },
+            ),
+            errors=errors,
+        )
+
+    async def async_step_cloud(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Ask for the account credentials."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -95,7 +184,7 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_station()
 
         return self.async_show_form(
-            step_id="user",
+            step_id="cloud",
             data_schema=self.add_suggested_values_to_schema(
                 STEP_USER_SCHEMA, {CONF_USERNAME: self._username}
             ),
@@ -157,6 +246,9 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: self._password,
                     CONF_STATION_ID: self._station_id,
                     CONF_STATION_NAME: name,
+                    CONF_LOCAL_URL: self._local_url or None,
+                    CONF_LOCAL_USERNAME: self._local_username or None,
+                    CONF_LOCAL_PASSWORD: self._local_password or None,
                 },
             )
 
@@ -170,7 +262,45 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         """Start re-authentication after the API rejected the credentials."""
+        if entry_data.get(CONF_LOCAL_URL):
+            return await self.async_step_reauth_local()
         return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_local(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the bridge credentials again."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            username = (user_input.get(CONF_LOCAL_USERNAME) or "").strip()
+            password = user_input.get(CONF_LOCAL_PASSWORD) or ""
+            _, errors = await _async_check_local(
+                self.hass, entry.data[CONF_LOCAL_URL], username, password
+            )
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_LOCAL_USERNAME: username or None,
+                        CONF_LOCAL_PASSWORD: password or None,
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="reauth_local",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_LOCAL_USERNAME): str,
+                        vol.Required(CONF_LOCAL_PASSWORD): str,
+                    }
+                ),
+                {CONF_LOCAL_USERNAME: entry.data.get(CONF_LOCAL_USERNAME) or ""},
+            ),
+            errors=errors,
+            description_placeholders={"url": entry.data[CONF_LOCAL_URL]},
+        )
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
@@ -207,6 +337,9 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change credentials and name of an existing station."""
         entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_LOCAL_URL):
+            # The bridge address and credentials live in the options.
+            return self.async_abort(reason="reconfigure_local")
         station_id = entry.data[CONF_STATION_ID]
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -246,35 +379,62 @@ class AlteregoConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class AlteregoOptionsFlow(OptionsFlow):
-    """Rename the station."""
+    """Rename the station, switch between cloud and local bridge."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         entry = self.config_entry
         station_id = entry.data[CONF_STATION_ID]
+        errors: dict[str, str] = {}
         if user_input is not None:
             name = _station_name(user_input, station_id)
-            self.hass.config_entries.async_update_entry(
-                entry,
-                title=name or station_id,
-                data={**entry.data, CONF_STATION_NAME: name},
-            )
-            # Reload so the station device picks up the new name.
-            self.hass.config_entries.async_schedule_reload(entry.entry_id)
-            return self.async_create_entry(data={})
+            url, username, password = _local_input(user_input)
+            if url and not password:
+                # Left empty: keep the stored password (it is never shown).
+                password = entry.data.get(CONF_LOCAL_PASSWORD) or ""
+            if url:
+                stations, errors = await _async_check_local(
+                    self.hass, url, username, password
+                )
+                if not errors and station_id not in stations:
+                    errors = {"base": "invalid_station"}
+            elif not entry.data.get(CONF_USERNAME):
+                # Set up without an account: there is no cloud to fall back to.
+                errors = {"base": "local_required"}
+            if not errors:
+                self.hass.config_entries.async_update_entry(
+                    entry,
+                    title=name or station_id,
+                    data={
+                        **entry.data,
+                        CONF_STATION_NAME: name,
+                        CONF_LOCAL_URL: url or None,
+                        CONF_LOCAL_USERNAME: (username or None) if url else None,
+                        CONF_LOCAL_PASSWORD: (password or None) if url else None,
+                    },
+                )
+                # Reload so the device name and the connection are picked up.
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_create_entry(data={})
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Optional(CONF_STATION_NAME): str,
+                        vol.Optional(CONF_LOCAL_URL): str,
+                        vol.Optional(CONF_LOCAL_USERNAME): str,
+                        vol.Optional(CONF_LOCAL_PASSWORD): str,
+                    }
+                ),
                 {
-                    vol.Optional(
-                        CONF_STATION_NAME,
-                        description={
-                            "suggested_value": entry.data.get(CONF_STATION_NAME) or ""
-                        },
-                    ): str
-                }
+                    CONF_STATION_NAME: entry.data.get(CONF_STATION_NAME) or "",
+                    CONF_LOCAL_URL: entry.data.get(CONF_LOCAL_URL) or "",
+                    CONF_LOCAL_USERNAME: entry.data.get(CONF_LOCAL_USERNAME) or "",
+                },
             ),
+            errors=errors,
             description_placeholders={"station_id": station_id},
         )

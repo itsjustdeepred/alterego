@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1013">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Clima — Alterego bridge</title>
+<style>
+  :root {
+    --bg: #0d1013; --panel: #151a1e; --panel2: #1b2126; --line: #252c32; --text: #e8ebed; --dim: #8b959d; --faint: #5c666e;
+    --ok: #4cc38a; --warn: #e9a23b; --bad: #e5604f; --cool: #5fa8e6; --heat: #f08a4b; --local: #b993f0;
+    --hover: #3a444c; --seg-on: #2b343b; --bar-off: #39424a; --now: #fff; --btn-text: #111; --shade: rgba(0,0,0,.55);
+    --pad: 20px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f4f2; --panel: #ffffff; --panel2: #f0f1ef; --line: #e1e3e0; --text: #1c2124; --dim: #5d666d; --faint: #8f979d;
+    --ok: #1f9d63; --warn: #c27a0e; --bad: #cc3d2c; --cool: #2f7fc4; --heat: #dd6a26; --local: #8253c9;
+    --hover: #c4c9cc; --seg-on: #dfe3e6; --bar-off: #cfd3d6; --now: #1c2124; --btn-text: #fff; --shade: rgba(30,35,40,.35);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.4;
+         -webkit-tap-highlight-color: transparent; }
+  button, input, select { font: inherit; }
+  button { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+  .wrap { max-width: 1240px; margin: 0 auto;
+          padding: env(safe-area-inset-top) max(var(--pad), env(safe-area-inset-right))
+                   calc(40px + env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left)); }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 22px 0 18px; }
+  h1 { font-size: 20px; font-weight: 650; margin: 0 auto 0 0; }
+  h1 small { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px;
+          background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+  .pill b { font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+  .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .tools { display: flex; align-items: center; gap: 10px; }
+  #upd { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #err { color: var(--bad); font-size: 13px; width: 100%; }
+  #err:empty { display: none; }
+  .theme { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--panel); }
+  .theme button { background: none; border: 0; color: var(--dim); padding: 6px 11px; font-size: 12.5px; cursor: pointer; }
+  .theme button.on { background: var(--panel2); color: var(--text); font-weight: 600; }
+  .icon-btn { background: var(--panel); border: 1px solid var(--line); color: var(--dim); border-radius: 99px;
+              padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 26px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+  .kpi .l { color: var(--dim); font-size: 12px; }
+  .kpi .v { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi .s { color: var(--faint); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+  h2 { font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .7px;
+       margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
+
+  .card-btn { font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; }
+  .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; margin-bottom: 30px; }
+  .zone { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 13px;
+          display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 12px;
+          position: relative; overflow: hidden; min-width: 0;
+          --accent: var(--heat); transition: border-color .15s, transform .15s; }
+  .zone.summer { --accent: var(--cool); }
+  .zone.calling { border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+                  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 13%, var(--panel)), var(--panel) 65%); }
+  .zone.off { background: transparent; }
+  .zone.off .temp, .zone.off .name { color: var(--dim); }
+  .zone .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }
+  .zone .name { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .state { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px; white-space: nowrap; flex: none;
+           color: var(--dim); background: var(--panel2); }
+  .state.comfort { color: var(--heat); background: color-mix(in srgb, var(--heat) 14%, transparent); }
+  .state.economy { color: var(--cool); background: color-mix(in srgb, var(--cool) 14%, transparent); }
+  .state.forced { color: var(--local); background: color-mix(in srgb, var(--local) 16%, transparent); }
+  .state.call { color: #fff; background: var(--accent); }
+  .zone .main { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+  .zone .temp { font-size: 38px; font-weight: 600; letter-spacing: -1px; line-height: .95; font-variant-numeric: tabular-nums; }
+  .zone .temp small { font-size: 17px; font-weight: 500; color: var(--dim); letter-spacing: 0; margin-left: 2px; }
+  .zone .hum { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--dim);
+               font-variant-numeric: tabular-nums; padding-bottom: 2px; }
+  .zone .hum svg { width: 11px; height: 11px; fill: var(--cool); opacity: .9; }
+  .zone .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px;
+                color: var(--dim); border-top: 1px solid var(--line); padding-top: 10px; white-space: nowrap;
+                font-variant-numeric: tabular-nums; }
+  .zone.calling .foot { border-top-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+  .zone .foot b { color: var(--text); font-weight: 600; }
+  .zone .foot .range { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  .zone .foot .state { display: none; }
+  .zone .foot i { font-style: normal; }
+  .badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .badge { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--dim);
+           border: 1px solid var(--line); white-space: nowrap; }
+  .badge.forced { color: var(--local); border-color: color-mix(in srgb, var(--local) 40%, transparent); }
+  .badge.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+
+  .deums { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-bottom: 30px; }
+  .deum { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 16px;
+          display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .deum.running { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+  .deum .mid { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .fan { width: 36px; height: 36px; flex: none; color: var(--faint); }
+  .deum.running .fan { color: var(--ok); animation: spin var(--spin, 3s) linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .deum .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .deum .name { font-weight: 600; }
+  .deum .speed { font-size: 30px; font-weight: 600; letter-spacing: -.5px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .deum .speed small { display: block; font-size: 12.5px; font-weight: 400; color: var(--dim); letter-spacing: 0; margin-top: 5px; }
+
+  .clocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 12px; margin-bottom: 30px; }
+  .clock { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0;
+           transition: border-color .15s; }
+  .clock .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .clock .name { font-weight: 600; white-space: nowrap; }
+  .clock .who { color: var(--faint); font-size: 12px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .week { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 11.5px; color: var(--dim); }
+  .bar { position: relative; height: 12px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; }
+  .bar i.comfort { background: var(--heat); } .bar i.economy { background: var(--cool); opacity: .75; } .bar i.off { background: var(--bar-off); }
+  .bar.today { outline: 1px solid var(--faint); }
+  .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--now); }
+  .hours { grid-column: 2; display: flex; justify-content: space-between; color: var(--faint); font-size: 10.5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--dim); }
+  .legend b { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  @media (hover: hover) {
+    .zone:hover, .clock:hover { border-color: var(--hover); }
+    .zone:hover { transform: translateY(-1px); }
+  }
+
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 18px; margin: 0; }
+  dt { color: var(--dim); }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+  .sep { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 4px 0; }
+
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--faint); font-weight: 500; font-size: 12px; padding: 0 8px 6px; white-space: nowrap; }
+  td { padding: 6px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+  td.wide { max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+  .dir { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .dir.cloud { color: var(--cool); } .dir.station { color: var(--ok); } .dir.bridge { color: var(--local); }
+  .empty { color: var(--faint); font-style: italic; padding: 4px 0; }
+
+  dialog:focus { outline: none; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+           padding: 0; width: min(440px, 94vw); max-height: 92dvh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  dialog::backdrop { background: var(--shade); }
+  .dlg-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 16px 18px 6px; }
+  .dlg-h .ttl { flex: 1; min-width: 0; }
+  .dlg-h input.name { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 7px; color: var(--text);
+                      font-size: 17px; font-weight: 600; padding: 3px 6px; margin-left: -7px; }
+  .dlg-h input.name:hover { border-color: var(--line); }
+  .dlg-h input.name:focus { border-color: var(--cool); outline: none; background: var(--panel2); }
+  .dlg-h .sub { color: var(--dim); font-size: 13px; }
+  .dlg-h .x { background: none; border: 0; color: var(--dim); font-size: 22px; line-height: 1; cursor: pointer;
+              width: 36px; height: 36px; border-radius: 8px; flex: none; }
+  .dlg-b { padding: 6px 18px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .lbl { color: var(--dim); font-size: 12px; margin-bottom: 6px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { background: var(--panel2); color: var(--dim); border: 0; border-right: 1px solid var(--line);
+                padding: 10px 4px; min-height: 40px; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--seg-on); color: var(--text); font-weight: 600; }
+  .seg button:disabled { opacity: .5; cursor: default; }
+  .step { display: flex; align-items: center; justify-content: space-between; background: var(--panel2);
+          border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; text-align: center; }
+  .step span { font-size: 13px; color: var(--dim); }
+  .step .val { font-size: 20px; font-weight: 600; color: var(--text); min-width: 64px; font-variant-numeric: tabular-nums; }
+  .step button { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+                 color: var(--text); font-size: 18px; cursor: pointer; flex: none; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { background: var(--text); color: var(--btn-text); border: 0; border-radius: 9px; padding: 10px 16px; min-height: 40px;
+         font-weight: 600; cursor: pointer; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.ghost { background: none; color: var(--dim); border: 1px solid var(--line); font-weight: 500; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: center; }
+  .msg { font-size: 12.5px; margin-right: auto; flex: 1 1 140px; } .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  .slot { display: grid; grid-template-columns: 1fr 120px 40px; gap: 8px; margin-bottom: 8px; }
+  select, input[type=time] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                             padding: 8px; min-height: 40px; min-width: 0; }
+  .slot .del { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); cursor: pointer; font-size: 18px; }
+  .days { display: flex; flex-wrap: wrap; gap: 6px; }
+  .days label { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line);
+                border-radius: 8px; padding: 8px 10px; font-size: 12.5px; cursor: pointer; }
+  .days input { accent-color: var(--heat); margin: 0; }
+  .link { background: none; border: 0; color: var(--cool); cursor: pointer; font-size: 12.5px; padding: 4px 0; }
+
+  details.card { padding: 0; }
+  details summary { cursor: pointer; padding: 14px 18px; list-style: none; display: flex; align-items: baseline; gap: 10px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary h2 { margin: 0; }
+  details summary::after { content: "mostra"; margin-left: auto; color: var(--faint); font-size: 12px; }
+  details[open] summary::after { content: "nascondi"; }
+  details .inner { padding: 0 18px 14px; max-height: 420px; overflow: auto; }
+
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) {
+    :root { --pad: 14px; }
+    header { padding: 14px 0 12px; }
+    h1 { font-size: 18px; width: 100%; }
+    h1 small { display: none; }
+    .pill { flex: 1 1 0; justify-content: center; padding: 7px 10px; }
+    .tools { width: 100%; justify-content: space-between; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+    .kpi { padding: 12px; } .kpi .v { font-size: 19px; }
+    .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .zones { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .zone { padding: 12px 12px 11px; gap: 10px; }
+    .zone .name { font-size: 14px; }
+    .zone .temp { font-size: 31px; } .zone .temp small { font-size: 14px; }
+    /* schede strette: il nome prende tutta la riga, lo stato scende accanto all'obiettivo */
+    .zone .top .state, .zone .foot .range, .zone .foot i { display: none; }
+    .zone .foot .state { display: inline-block; }
+    .zone .foot { align-items: center; padding-top: 9px; }
+    .zone .goal b::before { content: "→ "; color: var(--faint); font-weight: 400; }
+    .state { padding: 2px 8px; font-size: 11px; }
+    .card { padding: 14px; }
+    dl { gap: 7px 12px; }
+    /* le finestre diventano fogli che salgono dal basso */
+    dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0; border-width: 1px 0 0;
+             padding-bottom: env(safe-area-inset-bottom); }
+    /* campi a 16px: iOS non ingrandisce la pagina quando li tocchi */
+    select, input[type=time], .dlg-h input.name { font-size: 16px; }
+    .btn { flex: 1; }
+    .msg { flex-basis: 100%; }
+    .step .val { min-width: 52px; }
+  }
+  @media (max-width: 340px) { .zones { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Clima casa <small>Alterego bridge</small></h1>
+    <span class="pill"><span class="dot" id="d-st"></span>Centralina <b id="st-big">—</b></span>
+    <span class="pill"><span class="dot" id="d-cl"></span>Cloud <b id="cl-big">—</b></span>
+    <div class="tools">
+      <span id="upd">—</span>
+      <span class="theme" id="theme"><button data-t="auto">Auto</button><button data-t="light">Giorno</button><button data-t="dark">Notte</button></span>
+      <button class="icon-btn" id="logout" hidden>Esci</button>
+    </div>
+    <div id="err" role="alert"></div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Esterna</div><div class="v" id="k-ext">—</div><div class="s">sonda centralina</div></div>
+    <div class="kpi"><div class="l">Stagione</div><div class="v" id="k-se">—</div><div class="s" id="k-en">—</div></div>
+    <div class="kpi"><div class="l">Zone che chiamano</div><div class="v" id="k-call">—</div><div class="s" id="k-call-s">—</div></div>
+    <div class="kpi"><div class="l">Media interna</div><div class="v" id="k-avg">—</div><div class="s">zone attive</div></div>
+    <div class="kpi"><div class="l">Orologio centralina</div><div class="v" id="k-clk">—</div><div class="s" id="k-clk-s">—</div></div>
+  </div>
+
+  <h2>Zone <span id="z-age"></span></h2>
+  <div class="zones" id="zones"><div class="empty">in attesa della prima lettura completa</div></div>
+
+  <div id="deum-sec" hidden>
+    <h2>Deumidificatori e ventilazione</h2>
+    <div class="deums" id="deums"></div>
+  </div>
+
+  <h2>Programmazione oraria <span class="legend"><span><b style="background:var(--heat)"></b>comfort</span><span><b style="background:var(--cool)"></b>economy</span><span><b style="background:var(--bar-off)"></b>off</span></span></h2>
+  <div class="clocks" id="clocks"><div class="empty">in attesa della prima lettura completa</div></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Collegamento</h2>
+      <dl>
+        <dt>Centralina</dt><dd id="st-peer">—</dd>
+        <dt>Sessione attiva</dt><dd id="st-sess">—</dd>
+        <dt>Ultimo messaggio</dt><dd id="st-frame">—</dd>
+        <dt>Ultimo keepalive</dt><dd id="st-ka">—</dd>
+        <div class="sep"></div>
+        <dt>Cloud</dt><dd id="cl-up">—</dd>
+        <dt>Richieste cloud / nostre</dt><dd id="cl-n">—</dd>
+        <dt>Risposte centralina</dt><dd id="cl-r">—</dd>
+        <div class="sep"></div>
+        <dt>Memoria in cache</dt><dd id="v-mem">—</dd>
+        <dt>Bridge attivo da</dt><dd id="v-up">—</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Scritture <span>verso la centralina</span></h2>
+      <div class="scroll" id="writes"></div>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary><h2>Traffico <span id="tr-n"></span></h2></summary>
+    <div class="inner scroll" id="recent"></div>
+  </details>
+</div>
+
+<dialog id="dz" aria-labelledby="dz-n">
+  <div class="dlg-h"><div class="ttl"><input class="name" id="dz-n" maxlength="40" aria-label="Nome della zona" title="tocca per rinominare"><div class="sub" id="dz-t"></div></div><button class="x" data-close aria-label="Chiudi">×</button></div>
+  <div class="dlg-b">
+    <div><div class="lbl">Modo</div><div class="seg" id="dz-f">
+      <button data-f="auto">Auto</button><button data-f="comfort">Comfort</button><button data-f="economy">Economy</button><button data-f="off">Off</button>
+    </div></div>
+    <div><div class="lbl" id="dz-sl">Setpoint</div><div class="row2">
+      <div class="step"><button data-d="comfort:-1" aria-label="Abbassa comfort">−</button><div><span>comfort</span><div class="val" id="dz-c">—</div></div><button data-d="comfort:1" aria-label="Alza comfort">+</button></div>
+      <div class="step"><button data-d="economy:-1" aria-label="Abbassa economy">−</button><div><span>economy</span><div class="val" id="dz-e">—</div></div><button data-d="economy:1" aria-label="Alza economy">+</button></div>
+    </div></div>
+    <div class="actions"><span class="msg" id="dz-m" role="status"></span><button class="btn ghost" data-close>Chiudi</button><button class="btn" id="dz-s">Salva</button></div>
+  </div>
+</dialog>
+
+<dialog id="dc" aria-labelledby="dc-n">
+  <div class="dlg-h"><div class="ttl"><input class="name" id="dc-n" maxlength="40" aria-label="Nome dell'orologio" title="tocca per rinominare"><div class="sub" id="dc-t"></div></div><button class="x" data-close aria-label="Chiudi">×</button></div>
+  <div class="dlg-b">
+    <div><div class="lbl">Fasce (al massimo 6; ognuna vale fino alla successiva)</div><div id="dc-sl"></div>
+      <button class="link" id="dc-add">+ aggiungi fascia</button></div>
+    <div><div class="lbl">Applica a <button class="link" id="dc-all">tutti</button> · <button class="link" id="dc-wk">lun-ven</button> · <button class="link" id="dc-we">sab-dom</button></div>
+      <div class="days" id="dc-d"></div></div>
+    <div class="actions"><span class="msg" id="dc-m" role="status"></span><button class="btn ghost" data-close>Chiudi</button><button class="btn" id="dc-s">Salva</button></div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
+const fmtT = t => t ? new Date(t * 1000).toLocaleTimeString("it-IT") : "—";
+const n1 = x => x == null ? "—" : x.toFixed(1);
+const GIORNI = ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"];
+const GG = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+const DIR = {"S>C": ["cloud", "cloud → centr."], "C>S": ["station", "centr. → cloud"], "L>C": ["bridge", "bridge → centr."]};
+const DA = {cloud: "cloud / app", bridge: "bridge"};
+const VEL = {OFF: "ferma", LOW: "bassa", MEDIUM: "media", HIGH: "alta"};
+const mins = o => +o.slice(0, 2) * 60 + +o.slice(3, 5);
+const dialogOpen = () => !!document.querySelector("dialog[open]");
+let last = null;      // ultimo stato ricevuto
+let busy = false;     // una richiesta di stato alla volta
+
+function ago(t, now) {
+  if (!t) return "mai";
+  const s = Math.max(0, Math.round(now - t));
+  if (s < 60) return s + " s fa";
+  if (s < 3600) return Math.floor(s / 60) + " min fa";
+  return Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min fa";
+}
+function dur(s) {
+  s = Math.round(s);
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + " g " : "") + (d || h ? h + " h " : "") + m + " min";
+}
+
+async function api(url, body) {
+  const opt = body === undefined ? {cache: "no-store"}
+    : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const r = await fetch(url, opt);
+  if (r.status === 401) { location.href = "login"; throw new Error("accesso scaduto"); }
+  if (!r.ok) throw new Error((await r.text()) || "HTTP " + r.status);
+  return r.json();
+}
+
+// ---------------------------------------------------------------- disegno
+const DROP = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8C4.2 3.3 2.2 5.4 2.2 7.6a3.8 3.8 0 0 0 7.6 0C9.8 5.4 7.8 3.3 6 .8z"/></svg>';
+const BLADE = '<ellipse cx="12" cy="6.4" rx="3.1" ry="4.6"/>';
+const FAN = `<svg class="fan" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/>${BLADE}` +
+            `<g transform="rotate(120 12 12)">${BLADE}</g><g transform="rotate(240 12 12)">${BLADE}</g></svg>`;
+
+function zoneCard(z, summer) {
+  const off = z.forzatura === "off" || z.modo === "off";
+  const cls = ["zone", "card-btn", off ? "off" : "", z.chiamata ? "calling" : "", summer ? "summer" : ""].join(" ");
+  const sp = summer ? z.setpoint_estate : z.setpoint_inverno;
+  // lo stato in alto a destra dice una cosa sola: cosa sta facendo la zona adesso
+  let state;
+  if (z.chiamata) state = `<span class="state call">${summer ? "raffresca" : "scalda"}</span>`;
+  else if (off) state = `<span class="state">spenta</span>`;
+  else if (z.forzatura !== "auto") state = `<span class="state forced">forzata</span>`;
+  else state = `<span class="state ${z.modo}">${z.modo}</span>`;
+  const hum = z.umidita != null ? `<span class="hum" title="umidità, rugiada ${n1(z.rugiada)}°">${DROP}${z.umidita.toFixed(0)}%</span>` : "";
+  const range = `<span class="range" title="setpoint comfort / economy">${n1(sp.comfort)} / ${n1(sp.economy)}</span>`;
+  const goal = off ? `<i>${z.forzatura === "off" ? "forzata off" : "nessun obiettivo"}</i>`
+    : `<i>obiettivo </i><b>${n1(z.setpoint)}°</b>${z.forzatura !== "auto" ? `<i> ${z.modo}</i>` : ""}`;
+  const foot = `${state}<span class="goal">${goal}</span>${range}`;
+  return `<button type="button" class="${cls}" data-z="${z.zona}" aria-label="${esc(z.nome)}, ${n1(z.temperatura)} gradi">
+    <div class="top"><span class="name">${esc(z.nome)}</span>${state}</div>
+    <div class="main"><span class="temp">${n1(z.temperatura)}<small>°C</small></span>${hum}</div>
+    <div class="foot">${foot}</div></button>`;
+}
+
+function deumCard(d) {
+  const s = d.status, p = d.params, n = d.id.slice(1);
+  const badges = [];
+  if (s.renewal_active === "ON") badges.push('<span class="badge on">rinnovo aria</span>');
+  if (s.dehumidification_active === "ON") badges.push('<span class="badge on">deumidifica</span>');
+  if (s.integration_active === "ON") badges.push('<span class="badge on">integrazione</span>');
+  if (!badges.length) badges.push('<span class="badge">a riposo</span>');
+  if (p.user_override !== "AUTO") badges.push(`<span class="badge forced">forzata ${VEL[p.user_override] || esc(p.user_override)}</span>`);
+  const running = s.current_speed_mode !== "OFF" && !!VEL[s.current_speed_mode];
+  const speed = running ? `${esc(s.current_speed_value)}%<small>velocità ${VEL[s.current_speed_mode]}</small>`
+                        : "Ferma<small>nessuna richiesta</small>";
+  const spin = {LOW: "5s", MEDIUM: "3s", HIGH: "1.5s"}[s.current_speed_mode] || "3s";
+  const seg = [["AUTO", "Auto"], ["LOW", "Bassa"], ["MEDIUM", "Media"], ["HIGH", "Alta"]]
+    .map(([k, t]) => `<button data-o="${k}" class="${p.user_override === k ? "on" : ""}">${t}</button>`).join("");
+  return `<div class="deum ${running ? "running" : ""}" data-d="${n}" style="--spin:${spin}">
+    <div class="top"><span class="name">${esc(s.description || "Deumidificatore " + n)}</span><span class="badges">${badges.join("")}</span></div>
+    <div class="mid"><div class="speed">${speed}</div>${FAN}</div>
+    <div class="seg" role="group" aria-label="Velocità">${seg}</div></div>`;
+}
+
+// chi segue un orologio: le zone e i deumidificatori/VMC collegati
+function clockUsers(k) {
+  if (!last) return [];
+  const deums = (last.deum || []).filter(d => (d.params.href_timer || "").endsWith("/timers/" + k))
+    .map(d => d.status.description || d.id);
+  return last.zone.filter(z => z.orologio === k).map(z => z.nome).concat(deums);
+}
+
+function clockCard(c, now) {
+  const users = clockUsers(c.orologio);
+  const d = new Date(now * 1000), today = (d.getDay() + 6) % 7, nowMin = d.getHours() * 60 + d.getMinutes();
+  let rows = "";
+  GIORNI.forEach((g, i) => {
+    // il giorno parte nel modo in cui e' finito il giorno prima
+    const prev = c.giorni[GIORNI[(i + 6) % 7]];
+    let cur = prev.length ? prev[prev.length - 1].modo : "off", at = 0, segs = "";
+    for (const f of c.giorni[g]) {
+      const m = mins(f.ora);
+      if (m > at) segs += `<i class="${cur}" style="left:${at / 14.4}%;width:${(m - at) / 14.4}%"></i>`;
+      cur = f.modo; at = m;
+    }
+    segs += `<i class="${cur}" style="left:${at / 14.4}%;width:${(1440 - at) / 14.4}%"></i>`;
+    const tip = c.giorni[g].map(f => f.ora + " " + f.modo).join(", ") || "nessuna fascia";
+    rows += `<span>${GG[i]}</span><div class="bar ${i === today ? "today" : ""}" title="${esc(tip)}">${segs}` +
+            (i === today ? `<span class="now" style="left:${nowMin / 14.4}%"></span>` : "") + `</div>`;
+  });
+  rows += `<div class="hours"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
+  return `<button type="button" class="clock card-btn" data-c="${c.orologio}"><div class="top"><span class="name">${esc(c.nome)}</span>` +
+         `<span class="who">${users.length ? esc(users.join(", ")) : "non usato"}</span></div><div class="week">${rows}</div></button>`;
+}
+
+function table(head, rows) {
+  return `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.join("")}</table>`;
+}
+
+function render(j) {
+  const now = j.now, v = j.values, zs = j.zone || [];
+  $("upd").textContent = "agg. " + fmtT(now);
+  $("logout").hidden = !j.auth;
+
+  const act = j.sessions.find(s => s.id === j.active) || j.sessions.slice().sort((a, b) => b.since - a.since)[0];
+  const lastSeen = act ? Math.max(act.last_station_frame, act.last_keepalive) : 0;
+  const fresh = lastSeen && now - lastSeen < 200;
+  $("d-st").className = "dot " + (act ? (fresh ? "ok" : "warn") : "bad");
+  $("st-big").textContent = act ? (fresh ? "collegata" : "silenziosa") : "non collegata";
+  const cloudUp = act && act.cloud;
+  $("d-cl").className = "dot " + (!j.cloud ? "" : cloudUp ? "ok" : act ? "bad" : "");
+  $("cl-big").textContent = !j.cloud ? "escluso" : cloudUp ? "collegato" : act ? "irraggiungibile" : "in attesa";
+
+  const summer = !!(v.stagione && v.stagione.v === 1);
+  $("k-ext").textContent = v.esterna == null ? "—" : v.esterna.toFixed(1) + " °C";
+  $("k-se").textContent = v.stagione ? (summer ? "Estate" : "Inverno") : "—";
+  $("k-en").textContent = v.abilitazione ? (v.abilitazione.v ? "impianto abilitato" : "impianto disabilitato") : "—";
+  $("k-clk").textContent = v.orologio ? v.orologio.text.split(" ")[1].slice(0, 5) : "—";
+  $("k-clk-s").textContent = v.orologio ? v.orologio.text.split(" ")[0] : "—";
+
+  const active = zs.filter(z => z.forzatura !== "off" && z.modo !== "off");
+  const calling = zs.filter(z => z.chiamata);
+  $("k-call").textContent = zs.length ? calling.length + " / " + active.length : "—";
+  $("k-call-s").textContent = calling.length ? calling.map(z => z.nome).join(", ") : "nessuna";
+  const temps = active.map(z => z.temperatura).filter(t => t != null);
+  $("k-avg").textContent = temps.length ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) + " °C" : "—";
+
+  // con una finestra aperta le schede non si ridisegnano: il tocco non deve perdere il bersaglio
+  if (!dialogOpen()) {
+    if (zs.length) $("zones").innerHTML = zs.map(z => zoneCard(z, summer)).join("");
+    const clocks = (j.orologi || []).filter(c => c.abilitato);
+    if (clocks.length) $("clocks").innerHTML = clocks.map(c => clockCard(c, now)).join("");
+    const deums = j.deum || [];
+    $("deum-sec").hidden = !deums.length;
+    if (!$("deums").dataset.busy) $("deums").innerHTML = deums.map(deumCard).join("");
+  }
+  if (zs.length) $("z-age").textContent = "letto " + ago(Math.min(...zs.map(z => z.letto)), now);
+
+  $("st-peer").textContent = act ? act.peer.join(":") : "—";
+  $("st-sess").textContent = act ? "#" + act.id + ", da " + ago(act.since, now).replace(" fa", "") +
+    (j.sessions.length > 1 ? " (" + j.sessions.length + " aperte)" : "") : "—";
+  $("st-frame").textContent = act ? ago(act.last_station_frame, now) : "—";
+  $("st-ka").textContent = act ? ago(act.last_keepalive, now) : "—";
+  $("cl-up").textContent = j.cloud ? j.upstream : "escluso: il bridge fa da cloud";
+  $("cl-n").textContent = (j.counts["S>C"] || 0) + " / " + (j.counts["L>C"] || 0);
+  $("cl-r").textContent = j.counts["C>S"] || 0;
+  $("v-mem").textContent = j.known_bytes.toLocaleString("it-IT") + " byte";
+  $("v-up").textContent = dur(j.uptime);
+
+  $("writes").innerHTML = j.writes.length
+    ? table(["Ora", "Da", "Indirizzo", "Dati"], j.writes.slice().reverse().map(w =>
+        `<tr><td>${fmtT(w.t)}</td><td>${DA[w.da] || esc(w.da)}</td><td class="mono">${w.addr}</td>` +
+        `<td class="mono wide" title="${esc(w.data)}">${esc(w.data)}</td></tr>`))
+    : '<div class="empty">nessuna scrittura da quando il bridge è attivo</div>';
+
+  $("tr-n").textContent = "ultimi " + j.recent.length + " messaggi";
+  $("recent").innerHTML = j.recent.length
+    ? table(["Ora", "Direzione", "Sess.", "Byte", "Contenuto"], j.recent.map(f => {
+        const [cls, label] = DIR[f.d] || ["", esc(f.d)];
+        return `<tr><td>${fmtT(f.t)}</td><td><span class="dir ${cls}">${label}</span></td><td>#${f.s}</td><td>${f.n}</td>` +
+               `<td class="mono wide" title="${esc(f.txt)}">${esc(f.txt)}</td></tr>`;
+      }))
+    : '<div class="empty">ancora nessun messaggio</div>';
+}
+
+async function tick() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    last = await api("api/status");
+    $("err").textContent = "";
+    render(last);
+  } catch (e) {
+    $("err").textContent = "Bridge non raggiungibile (" + e.message + "): i dati mostrati non sono aggiornati.";
+  } finally {
+    busy = false;
+  }
+}
+
+// il fuoco va alla finestra, non al campo nome: sul telefono non deve aprirsi la tastiera
+function openDialog(d) { d.tabIndex = -1; d.showModal(); d.focus(); }
+function closeAll() { document.querySelectorAll("dialog[open]").forEach(d => d.close()); }
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeAll);
+// un tocco sullo sfondo chiude la finestra
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
+function setMsg(el, cls, text) { el.className = "msg " + cls; el.textContent = text; }
+
+// ---------------------------------------------------------------- zona
+let ez = null;
+$("zones").addEventListener("click", e => {
+  const el = e.target.closest("[data-z]"); if (!el || !last) return;
+  const z = last.zone.find(x => x.zona === +el.dataset.z); if (!z) return;
+  const summer = !!(last.values.stagione && last.values.stagione.v === 1);
+  const sp = summer ? z.setpoint_estate : z.setpoint_inverno;
+  ez = {z: z.zona, st: summer ? "estate" : "inverno", n0: z.nome,
+        f: z.forzatura, f0: z.forzatura, c: sp.comfort, c0: sp.comfort, e: sp.economy, e0: sp.economy};
+  $("dz-n").value = z.nome;
+  $("dz-t").textContent = "Z" + z.zona + " · " + n1(z.temperatura) + " °C" + (z.umidita != null ? " · " + z.umidita.toFixed(0) + "%" : "");
+  $("dz-sl").textContent = "Setpoint " + ez.st;
+  setMsg($("dz-m"), "", "");
+  drawZ(); openDialog($("dz"));
+});
+function drawZ() {
+  document.querySelectorAll("#dz-f button").forEach(b => b.classList.toggle("on", b.dataset.f === ez.f));
+  $("dz-c").textContent = n1(ez.c) + "°"; $("dz-e").textContent = n1(ez.e) + "°";
+}
+$("dz-f").onclick = e => { const b = e.target.closest("button"); if (b) { ez.f = b.dataset.f; drawZ(); } };
+document.querySelectorAll("#dz [data-d]").forEach(b => b.onclick = () => {
+  const [k, s] = b.dataset.d.split(":"), key = k === "comfort" ? "c" : "e";
+  if (ez[key] == null) return;
+  ez[key] = Math.min(35, Math.max(5, Math.round((ez[key] + 0.5 * s) * 10) / 10)); drawZ();
+});
+$("dz-s").onclick = async () => {
+  const btn = $("dz-s"), m = $("dz-m"); btn.disabled = true; setMsg(m, "", "invio…");
+  try {
+    const n = $("dz-n").value.trim();
+    let nota = "";
+    if (n !== ez.n0) {
+      const r = await api("api/nomi", {zone: {[ez.z]: n}});
+      ez.n0 = n;
+      if ((r.esito["zone/" + ez.z] || "").startsWith("solo bridge")) nota = " (nome solo nel bridge: in centralina al massimo 16 caratteri semplici)";
+    }
+    if (ez.f !== ez.f0) { await api("api/zona/" + ez.z, {forzatura: ez.f}); ez.f0 = ez.f; }
+    if (ez.c !== ez.c0) { await api("api/zona/" + ez.z, {setpoint: {stagione: ez.st, livello: "comfort", valore: ez.c}}); ez.c0 = ez.c; }
+    if (ez.e !== ez.e0) { await api("api/zona/" + ez.z, {setpoint: {stagione: ez.st, livello: "economy", valore: ez.e}}); ez.e0 = ez.e; }
+    setMsg(m, "ok", "salvato e verificato" + nota);
+    setTimeout(() => { closeAll(); tick(); }, nota ? 2500 : 700);
+  } catch (err) { setMsg(m, "bad", err.message); }
+  btn.disabled = false;
+};
+
+// ---------------------------------------------------------------- deumidificatori
+$("deums").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-o]"); if (!b || b.classList.contains("on")) return;
+  const card = b.closest("[data-d]"), box = $("deums");
+  box.dataset.busy = "1";
+  card.querySelectorAll("button").forEach(x => x.disabled = true);
+  try {
+    const r = await api("api/v1/stations/local/deums/" + card.dataset.d, {user_override: b.dataset.o});
+    if (!String(r.user_override).startsWith("OK")) throw new Error(r.user_override);
+    $("err").textContent = "";
+  } catch (err) { $("err").textContent = "Velocità non cambiata: " + err.message; }
+  delete box.dataset.busy;
+  tick();
+});
+
+// ---------------------------------------------------------------- orologio
+let ec = null;
+$("clocks").addEventListener("click", e => {
+  const el = e.target.closest("[data-c]"); if (!el || !last) return;
+  const c = last.orologi.find(x => x.orologio === +el.dataset.c); if (!c) return;
+  const d = (new Date().getDay() + 6) % 7;
+  ec = {k: c.orologio, n0: c.nome, slots: c.giorni[GIORNI[d]].map(f => ({...f}))};
+  $("dc-n").value = c.nome;
+  const users = clockUsers(c.orologio);
+  $("dc-t").textContent = "Orologio " + c.orologio + (users.length ? " · " + users.join(", ") : "");
+  $("dc-d").innerHTML = GIORNI.map((g, i) => `<label><input type="checkbox" value="${g}" ${i === d ? "checked" : ""}>${GG[i]}</label>`).join("");
+  setMsg($("dc-m"), "", "");
+  drawC(); openDialog($("dc"));
+});
+function drawC() {
+  $("dc-sl").innerHTML = ec.slots.map((f, i) => `<div class="slot" data-i="${i}">
+    <select aria-label="Modo">${["comfort", "economy", "off"].map(m => `<option ${m === f.modo ? "selected" : ""}>${m}</option>`).join("")}</select>
+    <input type="time" value="${esc(f.ora)}" step="60" aria-label="Ora"><button class="del" aria-label="Togli fascia">×</button></div>`).join("") ||
+    '<div class="empty">nessuna fascia: il giorno resta nel modo della sera prima</div>';
+  $("dc-add").hidden = ec.slots.length >= 6;
+}
+$("dc-sl").addEventListener("input", e => {
+  const row = e.target.closest(".slot"); if (!row) return;
+  const f = ec.slots[+row.dataset.i];
+  if (e.target.tagName === "SELECT") f.modo = e.target.value; else f.ora = e.target.value;
+});
+$("dc-sl").addEventListener("click", e => {
+  if (!e.target.classList.contains("del")) return;
+  ec.slots.splice(+e.target.closest(".slot").dataset.i, 1); drawC();
+});
+$("dc-add").onclick = () => { ec.slots.push({modo: "comfort", ora: "12:00"}); drawC(); };
+const setDays = f => document.querySelectorAll("#dc-d input").forEach((x, i) => x.checked = f(i));
+$("dc-all").onclick = () => setDays(() => true);
+$("dc-wk").onclick = () => setDays(i => i < 5);
+$("dc-we").onclick = () => setDays(i => i >= 5);
+$("dc-s").onclick = async () => {
+  const giorni = [...document.querySelectorAll("#dc-d input:checked")].map(x => x.value);
+  const btn = $("dc-s"), m = $("dc-m");
+  if (!giorni.length) return setMsg(m, "bad", "scegli almeno un giorno");
+  if (ec.slots.some(f => !/^\d\d:\d\d$/.test(f.ora))) return setMsg(m, "bad", "manca l'ora di una fascia");
+  if (new Set(ec.slots.map(f => f.ora)).size !== ec.slots.length) return setMsg(m, "bad", "due fasce hanno la stessa ora");
+  btn.disabled = true; setMsg(m, "", "invio…");
+  try {
+    const n = $("dc-n").value.trim();
+    if (n !== ec.n0) { await api("api/nomi", {orologi: {[ec.k]: n}}); ec.n0 = n; }
+    await api("api/orologio/" + ec.k, {giorni, fasce: ec.slots});
+    setMsg(m, "ok", "salvato e verificato su " + giorni.length + (giorni.length === 1 ? " giorno" : " giorni"));
+    setTimeout(() => { closeAll(); tick(); }, 900);
+  } catch (err) { setMsg(m, "bad", err.message); }
+  btn.disabled = false;
+};
+
+// ---------------------------------------------------------------- tema e accesso
+function applyTheme(t) {
+  localStorage.setItem("tema", t);
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#0d1013" : "#f3f4f2";
+  document.querySelectorAll("#theme button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+}
+$("theme").onclick = e => { const b = e.target.closest("button"); if (b) applyTheme(b.dataset.t); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(localStorage.getItem("tema") || "auto"));
+applyTheme(localStorage.getItem("tema") || "auto");
+$("logout").onclick = async () => { try { await api("logout", {}); } finally { location.href = "login"; } };
+
+document.addEventListener("visibilitychange", tick);
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

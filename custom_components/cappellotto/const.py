@@ -9,6 +9,12 @@ MANUFACTURER: Final = "Alterego"
 
 CONF_STATION_ID: Final = "station_id"
 CONF_STATION_NAME: Final = "station_name"
+# URL of a local Alterego bridge (e.g. http://192.168.1.10:8099). When set the
+# integration talks only to the bridge and never to the cloud.
+CONF_LOCAL_URL: Final = "local_url"
+# Credentials of the bridge web interface (HTTP Basic), if it asks for them.
+CONF_LOCAL_USERNAME: Final = "local_username"
+CONF_LOCAL_PASSWORD: Final = "local_password"
 
 OAUTH_URL: Final = "https://s5a.eu/oauth/token"
 API_BASE_URL: Final = "https://api.s5a.eu/api/v1/stations"
