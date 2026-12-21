@@ -1,1 +1,5 @@
-pytest-homeassistant-custom-component==0.13.366
+pytest-homeassistant-custom-component==0.13.375
+# Pulled in unpinned through the bluetooth packages; the test plugin patches
+# functions that newer releases removed (10.0 dropped util.recover_adapter).
+# Keep it at the version Home Assistant itself pins for the release above.
+habluetooth==7.1.2
