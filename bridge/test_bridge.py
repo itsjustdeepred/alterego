@@ -219,6 +219,19 @@ async def test_bridge():
         assert "7" not in await r.json()
         z = await (await http.get(base + "/api/zone")).json()
         assert [x["nome"] for x in z if x["zona"] == 7] == ["Camera ospiti"], "dalla tabella della centralina"
+        # zone.json scritto a mano con un errore: non va sostituito con uno quasi vuoto
+        cfg_path = os.path.join(bridge.DATA_DIR, "zone.json")
+        with open(cfg_path) as f:
+            buono = f.read()
+        rotto = '{"stazione": {"id": "DOT_X"}, "deum": {},}'
+        with open(cfg_path, "w") as f:
+            f.write(rotto)
+        r = await http.post(base + "/api/nomi", json={"zone": {"7": "Un nome davvero troppo lungo"}})
+        assert r.status == 409, (r.status, await r.text())
+        with open(cfg_path) as f:
+            assert f.read() == rotto
+        with open(cfg_path, "w") as f:
+            f.write(buono)
         # API compatibile col cloud: zona 7 letta e scritta come farebbe l'integrazione HA
         await http.post(base + "/api/read", json={"addr": 4224 + 12 * 6, "n": 12})
         zones = await (await http.get(base + "/api/v1/stations/X/zones")).json()

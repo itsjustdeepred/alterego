@@ -1206,7 +1206,14 @@ def make_app(bridge: Bridge):
         """
         j = await request.json()
         path = os.path.join(DATA_DIR, "zone.json")
-        cur = load_cfg()
+        try:
+            with open(path) as f:
+                cur = json.load(f)
+        except FileNotFoundError:
+            cur = {}
+        except ValueError as e:
+            # il file e' scritto a mano: riscriverlo da capo perderebbe id della stazione, deum e nomi
+            raise web.HTTPConflict(text=f"zone.json non e' un JSON valido, va corretto prima: {e}")
         richieste = []
         for kind, top in (("zone", 32), ("orologi", 8)):
             for k, v in (j.get(kind) or {}).items():
