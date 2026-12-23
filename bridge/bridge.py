@@ -893,7 +893,7 @@ class Auth:
         try:
             exp, sig = value.split(".", 1)
             return int(exp) > time.time() and hmac.compare_digest(sig, self._sign(WEB_USER, int(exp)))
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, TypeError):   # TypeError: firma non ASCII
             return False
 
     def authorized(self, request):
@@ -948,7 +948,7 @@ def make_middlewares(auth: Auth):
             return await handler(request)
         except web.HTTPException:
             raise
-        except (ValueError, KeyError, TypeError, AttributeError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:
             raise web.HTTPBadRequest(text=f"richiesta non valida: {e}")
         except ConnectionError as e:
             raise web.HTTPServiceUnavailable(text=str(e))

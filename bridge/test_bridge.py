@@ -174,6 +174,7 @@ async def test_bridge():
         # errori di input: 400, mai 500
         for path, body in (("/api/zona/x", {}), ("/api/zona/7", {"setpoint": "caldo"}), ("/api/read", {"n": 1}),
                            ("/api/read", {"addr": 70000, "n": 4}), ("/api/write", {"addr": 1, "data": "zz"}),
+                           ("/api/write", {"addr": 1, "u16": 70000}), ("/api/write", {"addr": 1, "d10": 5000}),
                            ("/api/orologio/1", {"giorni": ["lunedi"], "fasce": [{"modo": "comfort", "ora": "25:00"}]})):
             r = await http.post(base + path, json=body)
             assert r.status == 400, (path, r.status, await r.text())
@@ -299,6 +300,8 @@ async def test_auth(base):
         # cookie manomesso o scaduto
         jar = aiohttp.CookieJar(unsafe=True)
         async with aiohttp.ClientSession(cookie_jar=jar, cookies={bridge.COOKIE: "9999999999.abcd"}) as fake:
+            assert (await fake.get(base + "/api/status")).status == 401
+        async with aiohttp.ClientSession(headers={"Cookie": f"{bridge.COOKIE}=9999999999.\u00e9"}) as fake:
             assert (await fake.get(base + "/api/status")).status == 401
         assert (await anon.post(base + "/logout", json={})).status == 200
         assert (await anon.get(base + "/api/status")).status == 401
