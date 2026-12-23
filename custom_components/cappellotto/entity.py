@@ -117,7 +117,8 @@ class AlteregoItemEntity(AlteregoEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self.item is not None
+        # Disabled after setup: the API then sends an empty list as params.
+        return super().available and self.status.get("enabled") == 1
 
     async def _async_write(self, data: dict[str, Any]) -> None:
         await self.coordinator.async_write(self._resource, data, self._item_id)

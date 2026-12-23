@@ -177,6 +177,32 @@ async def test_entities_unavailable_when_outage_lasts(
     assert hass.states.get("climate.living").state == "heat"
 
 
+async def test_zone_disabled_while_running(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A disabled zone comes with an empty list as params, not a dict."""
+    mock_api(aioclient_mock)
+    await _setup(hass, config_entry)
+
+    disabled = {"id": "Z1", "status": {"enabled": 0}, "params": []}
+    mock_api(aioclient_mock, zones=[disabled])
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    for entity_id in (
+        "climate.living",
+        "sensor.living_temperature",
+        "select.living_mode",
+        "number.living_winter_comfort_setpoint",
+    ):
+        assert hass.states.get(entity_id).state == STATE_UNAVAILABLE, entity_id
+    assert "Unexpected error" not in caplog.text
+
+
 async def test_write_is_read_back_after_the_station_applied_it(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
