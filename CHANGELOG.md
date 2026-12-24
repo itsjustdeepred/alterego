@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-12-24
+
+No entity changes.
+
+### Fixed
+
+- Zones disabled while Home Assistant is running become unavailable instead of
+  keeping their last values.
+- Bridge: renaming a zone does not wipe a `zone.json` that has a syntax error.
+- Bridge: values out of range are answered with 400, not 500.
+
 ## [1.4.1] - 2026-12-21
 
 No entity changes.
